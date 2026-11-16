@@ -24,7 +24,7 @@ mdps/
 │   └── eda.ipynb             # Exploratory data analysis for all three datasets
 ├── src/
 │   ├── preprocess.py         # Data loading, feature metadata, Parkinson's subject IDs
-│   ├── features.py           # Leak-free preprocessing + diabetes feature engineering
+│   ├── features.py           # Leak-free preprocessing + feature engineering (all three diseases)
 │   ├── train.py               # Optuna tuning, cross-validation, model selection, artifacts
 │   └── explain.py             # SHAP explainer selection + plain-language summaries
 ├── models/                   # Saved best model + preprocessor + metadata per disease
@@ -74,7 +74,7 @@ before any cleaning or training happens.
 4. **Model selection** — the deployed model per disease is the one with the
    **highest mean CV selection metric**, not the highest test-set score (choosing on the test
    set would quietly turn it into a second validation set).
-5. **Diabetes feature engineering** — steps 2–4 run twice, with and without
+5. **Feature engineering (all three diseases)** — steps 2–4 run twice, with and without
    engineered features; the variant with the higher best CV F1 is kept. The
    comparison is saved in `results/diabetes_tuning.json`
    (`feature_engineering_experiment`).

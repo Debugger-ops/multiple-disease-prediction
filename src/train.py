@@ -291,7 +291,7 @@ def train_one_disease(disease_key, n_trials):
         print(f"  Group split: {g_tr.nunique()} train subjects / "
               f"{groups.iloc[test_idx].nunique()} test subjects")
 
-    variants_to_try = [False, True] if disease_key == "diabetes" else [False]
+    variants_to_try = [False, True]  # every disease: raw vs engineered features
     variant_results = {}
     for fe in variants_to_try:
         if len(variants_to_try) > 1:
@@ -308,6 +308,7 @@ def train_one_disease(disease_key, n_trials):
         fe_experiment = {
             ("with_features" if fe else "raw_features"): {
                 name: {"cv_f1_mean": r["cv"]["f1"][0], "cv_f1_std": r["cv"]["f1"][1],
+                       f"cv_{metric}_mean": r["cv"][metric][0],
                        "cv_accuracy_mean": r["cv"]["accuracy"][0]}
                 for name, r in variant_results[fe][0].items()
             }
