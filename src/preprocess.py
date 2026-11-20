@@ -56,21 +56,27 @@ def load_heart():
     # both a training and a validation fold.
     df = df.drop_duplicates().reset_index(drop=True)
 
-    y = df["target"].astype(int)
+    # This CSV (the widely shared Kaggle copy of Cleveland) codes target=1 as
+    # "no disease": it has 164 rows with target=1 and 138 with target=0, which
+    # matches the UCI counts of 164 healthy / 139 diseased (one duplicate
+    # removed). Features agree: target=1 rows have higher max heart rate and
+    # fewer exercise-induced angina, vessels and ST depression. The target is
+    # flipped here so that 1 = disease present, as for the other two diseases.
+    y = (1 - df["target"]).astype(int)
     X = df.drop(columns=["target"])
 
     feature_info = {
         "age": dict(label="Age (years)", min=18, max=100, step=1, default=54, help=""),
         "sex": dict(label="Sex", min=0, max=1, step=1, default=1, help="1 = Male, 0 = Female", choices={0: "Female", 1: "Male"}),
-        "cp": dict(label="Chest Pain Type", min=0, max=3, step=1, default=0, help="", choices={0: "Typical angina", 1: "Atypical angina", 2: "Non-anginal pain", 3: "Asymptomatic"}),
+        "cp": dict(label="Chest Pain Type", min=0, max=3, step=1, default=0, help="", choices={0: "Asymptomatic", 1: "Atypical angina", 2: "Non-anginal pain", 3: "Typical angina"}),
         "trestbps": dict(label="Resting Blood Pressure (mm Hg)", min=80.0, max=220.0, step=1.0, default=130.0, help=""),
         "chol": dict(label="Serum Cholesterol (mg/dL)", min=100.0, max=600.0, step=1.0, default=245.0, help=""),
         "fbs": dict(label="Fasting Blood Sugar > 120 mg/dL", min=0, max=1, step=1, default=0, help="", choices={0: "No", 1: "Yes"}),
-        "restecg": dict(label="Resting ECG Result", min=0, max=2, step=1, default=1, help="", choices={0: "Normal", 1: "ST-T abnormality", 2: "LV hypertrophy"}),
+        "restecg": dict(label="Resting ECG Result", min=0, max=2, step=1, default=1, help="", choices={0: "Normal", 1: "LV hypertrophy", 2: "ST-T abnormality"}),
         "thalach": dict(label="Max Heart Rate Achieved", min=60.0, max=220.0, step=1.0, default=150.0, help=""),
         "exang": dict(label="Exercise-Induced Angina", min=0, max=1, step=1, default=0, help="", choices={0: "No", 1: "Yes"}),
         "oldpeak": dict(label="ST Depression (exercise vs rest)", min=0.0, max=7.0, step=0.1, default=1.0, help=""),
-        "slope": dict(label="Slope of Peak Exercise ST Segment", min=0, max=2, step=1, default=1, help="", choices={0: "Upsloping", 1: "Flat", 2: "Downsloping"}),
+        "slope": dict(label="Slope of Peak Exercise ST Segment", min=0, max=2, step=1, default=1, help="", choices={0: "Downsloping", 1: "Flat", 2: "Upsloping"}),
         "ca": dict(label="Number of Major Vessels Colored by Fluoroscopy", min=0, max=4, step=1, default=0, help=""),
         "thal": dict(label="Thalassemia", min=0, max=3, step=1, default=2, help="", choices={0: "Unknown", 1: "Fixed defect", 2: "Normal", 3: "Reversible defect"}),
     }

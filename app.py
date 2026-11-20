@@ -11,6 +11,8 @@ Run:
 
 import os
 import json
+import math
+import html
 
 import joblib
 import numpy as np
@@ -97,6 +99,65 @@ RESULT_CARD_CSS = """
     font-size: 0.8rem;
     opacity: 0.55;
 }
+.risk-verdict {
+    margin-top: 0.5rem;
+    font-size: 0.85rem;
+    opacity: 0.8;
+}
+.hero {
+    padding: 1.6rem 1.9rem;
+    border-radius: 18px;
+    margin-bottom: 1.1rem;
+    background: linear-gradient(120deg, rgba(14, 116, 144, 0.18), rgba(99, 102, 241, 0.16));
+    border: 1px solid rgba(128, 128, 128, 0.18);
+}
+.hero h1 {
+    margin: 0 0 0.35rem 0;
+    padding: 0;
+    font-size: 2rem;
+    line-height: 1.2;
+}
+.hero p {
+    margin: 0 0 0.8rem 0;
+    opacity: 0.8;
+    max-width: 52rem;
+}
+.chip {
+    display: inline-block;
+    margin: 0 0.4rem 0.3rem 0;
+    padding: 0.2rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    background: rgba(128, 128, 128, 0.16);
+}
+.factor {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 4.2rem;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.45rem 0;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.14);
+    font-size: 0.9rem;
+}
+.factor:last-child { border-bottom: none; }
+.f-label { line-height: 1.3; }
+.f-label small { display: block; opacity: 0.6; }
+.f-bar {
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(128, 128, 128, 0.16);
+    overflow: hidden;
+}
+.f-fill { height: 100%; border-radius: 999px; }
+.f-val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+div[data-testid="stMetric"] {
+    padding: 0.7rem 0.9rem;
+    border-radius: 12px;
+    border: 1px solid rgba(128, 128, 128, 0.18);
+    background: var(--secondary-background-color);
+}
+button[kind="primary"] { font-weight: 600; }
 </style>
 """
 
@@ -132,8 +193,30 @@ def load_curves(disease_key: str):
     return None
 
 
+def _number_format(step: float) -> str:
+    """Decimals that match the input step: 1.0 -> %.0f, 0.1 -> %.1f, 0.01 -> %.2f."""
+    if step <= 0:
+        return "%.3f"
+    decimals = min(6, max(0, math.ceil(-math.log10(step) - 1e-9)))
+    return f"%.{decimals}f"
+
+
+def _reset_form(disease_key: str, feature_info: dict, feature_names: list):
+    for feat in feature_names:
+        info = feature_info[feat]
+        default = info["default"]
+        if "choices" not in info and not (isinstance(default, int) and float(info["step"]).is_integer()):
+            default = float(default)
+        st.session_state[f"{disease_key}_{feat}"] = default
+    st.session_state.pop(f"{disease_key}_result", None)
+
+
 def render_input_form(disease_key: str, feature_info: dict, feature_names: list):
-    st.subheader("Enter Clinical Parameters")
+    head, reset = st.columns([3, 1])
+    head.subheader("Enter Clinical Parameters")
+    reset.button("↺ Reset", key=f"{disease_key}_reset", on_click=_reset_form,
+                 args=(disease_key, feature_info, feature_names), width="stretch",
+                 help="Restore the typical default values")
     values = {}
     cols = st.columns(2)
     for i, feat in enumerate(feature_names):
@@ -173,7 +256,7 @@ def render_input_form(disease_key: str, feature_info: dict, feature_names: list)
                         step=float(info["step"]),
                         key=f"{disease_key}_{feat}",
                         help=info.get("help", ""),
-                        format="%.4f",
+                        format=_number_format(float(info["step"])),
                     )
                 values[feat] = val
     return values
@@ -194,13 +277,32 @@ def render_shap_chart(summary_items, positive_label, negative_label):
     plt.close(fig)
 
 
+def render_factor_list(summary_items):
+    max_abs = max((abs(i["shap_value"]) for i in summary_items), default=1.0) or 1.0
+    rows = []
+    for item in summary_items:
+        up = item["direction"] == "increasing"
+        color = "#dc2626" if up else "#16a34a"
+        width = max(4.0, 100.0 * abs(item["shap_value"]) / max_abs)
+        note = "raises the risk" if up else "lowers the risk"
+        rows.append(
+            f'<div class="factor"><div class="f-label">{html.escape(str(item["label"]))}'
+            f'<small>{"⬆️" if up else "⬇️"} {note}</small></div>'
+            f'<div class="f-bar"><div class="f-fill" style="width:{width:.0f}%;background:{color};"></div></div>'
+            f'<div class="f-val" style="color:{color};">{item["shap_value"]:+.3f}</div></div>'
+        )
+    st.markdown("".join(rows), unsafe_allow_html=True)
+
+
 def render_result_card(risk_pct: float, pred: int, disease_display: str, best_model_name: str):
-    is_high = pred == 1
-    accent = "#dc2626" if is_high else "#16a34a"
-    accent_soft = "rgba(220, 38, 38, 0.12)" if is_high else "rgba(22, 163, 74, 0.12)"
-    label = "High risk indicator" if is_high else "Low risk indicator"
-    icon = "⚠️" if is_high else "✅"
     pct = max(0.0, min(100.0, risk_pct))
+    if pct < 33:
+        accent, accent_soft, label, icon = "#16a34a", "rgba(22, 163, 74, 0.12)", "Low risk indicator", "✅"
+    elif pct < 66:
+        accent, accent_soft, label, icon = "#d97706", "rgba(217, 119, 6, 0.14)", "Moderate risk indicator", "🟠"
+    else:
+        accent, accent_soft, label, icon = "#dc2626", "rgba(220, 38, 38, 0.12)", "High risk indicator", "⚠️"
+    verdict = "Positive screen" if pred == 1 else "Negative screen"
 
     st.markdown(
         f"""
@@ -213,8 +315,9 @@ def render_result_card(risk_pct: float, pred: int, disease_display: str, best_mo
             </div>
             <div>
                 <span class="risk-badge" style="background: {accent_soft}; color: {accent};">{icon} {label}</span>
-                <div class="risk-disease-name">{disease_display}</div>
-                <div class="risk-model-caption">Model used: {best_model_name} (best-performing model for this disease)</div>
+                <div class="risk-disease-name">{html.escape(disease_display)}</div>
+                <div class="risk-verdict">Model verdict at the 50% threshold: <b>{verdict}</b></div>
+                <div class="risk-model-caption">Model used: {html.escape(best_model_name)} (best-performing model for this disease)</div>
             </div>
         </div>
         """,
@@ -403,11 +506,17 @@ def render_performance_charts(comparison: "pd.DataFrame", curves: dict, best_mod
 
 def main():
     st.markdown(RESULT_CARD_CSS, unsafe_allow_html=True)
-    st.title("🩺 Multiple Disease Prediction System")
-    st.caption(
-        "A single web interface that screens for **Diabetes**, **Heart Disease**, and "
-        "**Parkinson's Disease** from user-entered clinical parameters, with SHAP-based "
-        "plain-language explanations for every prediction."
+    st.markdown(
+        """
+        <div class="hero">
+            <h1>🩺 Multiple Disease Prediction System</h1>
+            <p>One interface to screen for diabetes, heart disease and Parkinson's disease from
+            clinical measurements, with a plain-language explanation of every prediction.</p>
+            <span class="chip">Diabetes</span><span class="chip">Heart disease</span>
+            <span class="chip">Parkinson's disease</span><span class="chip">SHAP explanations</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
     with st.sidebar:
@@ -417,18 +526,17 @@ def main():
             options=list(DISEASE_DISPLAY_NAMES.keys()),
             format_func=lambda k: DISEASE_DISPLAY_NAMES[k],
         )
-        st.markdown("---")
-        st.markdown(
-            "**Methodology:** leak-free pipeline (imputation, scaling and SMOTE fit "
-            "inside each training fold) · Logistic Regression / Random Forest / SVM / "
-            "XGBoost tuned with Optuna · best model chosen by 5-fold cross-validated "
-            "F1 (balanced accuracy for Parkinson's) · SHAP interpretability."
+        st.warning(
+            "Educational screening demo only. It is **not a medical diagnosis**. "
+            "Consult a qualified healthcare professional."
         )
-        st.markdown(
-            "⚠️ This tool is for **educational / preliminary screening demonstration "
-            "purposes only** and is **not a medical diagnosis**. Always consult a "
-            "qualified healthcare professional."
-        )
+        with st.expander("How it works"):
+            st.markdown(
+                "Leak-free pipeline (imputation, scaling and SMOTE fit inside each training "
+                "fold) · Logistic Regression, Random Forest, SVM and XGBoost tuned with "
+                "Optuna · best model chosen by cross-validated F1 (balanced accuracy for "
+                "Parkinson's) · SHAP explanations."
+            )
 
     model, preprocessor, meta, explainer = load_artifacts(disease_key)
     feature_names = meta["feature_names"]
@@ -463,14 +571,9 @@ def main():
                 contributions = explain_instance(explainer, model, x_scaled, model_features)
                 summary_items = plain_language_summary(contributions, label_info, top_k=6)
 
-                for item in summary_items:
-                    arrow = "⬆️" if item["direction"] == "increasing" else "⬇️"
-                    st.write(
-                        f"{arrow} **{item['label']}** is {item['direction']} the predicted risk "
-                        f"(contribution: {item['shap_value']:+.3f})"
-                    )
-
-                render_shap_chart(summary_items, "Higher risk", "Lower risk")
+                render_factor_list(summary_items)
+                with st.expander("Show SHAP chart"):
+                    render_shap_chart(summary_items, "Higher risk", "Lower risk")
             else:
                 st.info("Fill in the parameters and click **Predict Risk** to see a result.")
 
@@ -480,6 +583,16 @@ def main():
         curves = load_curves(disease_key)
         if comparison is not None:
             selection_label = meta.get("selection_label", "F1")
+            best_rows = comparison[comparison["Model"] == best_model_name]
+            if not best_rows.empty:
+                b = best_rows.iloc[0]
+                m1, m2, m3, m4 = st.columns(4)
+                m1.metric("Deployed model", best_model_name)
+                cv_col, sd_col = f"CV {selection_label} (mean)", f"CV {selection_label} (std)"
+                if cv_col in b:
+                    m2.metric(f"CV {selection_label}", f"{b[cv_col]:.3f}", f"± {b[sd_col]:.3f}", delta_color="off")
+                m3.metric("Test accuracy", f"{b['Accuracy']:.1%}")
+                m4.metric("Test ROC-AUC", f"{b['ROC-AUC']:.3f}")
             render_performance_charts(comparison, curves, best_model_name, disease_key, selection_label)
 
             num_cols = [c for c in comparison.columns if c != "Model"]

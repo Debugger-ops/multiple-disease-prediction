@@ -258,3 +258,16 @@ jupyter notebook notebooks/eda.ipynb
 - Decision-threshold tuning per disease: a screening tool might prefer a
   lower threshold (higher recall), chosen on CV folds.
 - A stacking or soft-voting ensemble of the four tuned models.
+
+## Tests
+
+```bash
+pip install pytest
+python -m pytest -q
+```
+
+The suite covers data loading (including the heart target coding), the
+feature transformers, leak-free fitting, subject-grouped splits for
+Parkinson's, and an end-to-end predict flow in the app (skipped when `models/`
+is empty). GitHub Actions (`.github/workflows/ci.yml`) runs the tests and a
+Docker build on every push.
